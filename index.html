@@ -93,6 +93,21 @@ body[data-over="1"] #act{display:none!important}
 .step svg{flex:none;width:30px;height:30px}
 .step p{margin:0;font-size:16px}
 .step em{color:#8e8e93;font-style:normal;font-size:14px;display:block;margin-top:4px}
+.st b{cursor:pointer;line-height:48px;border-radius:12px;background:#1e1e21}
+#pk{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);display:none;align-items:flex-end}
+#pk.on{display:flex}
+#pk .sheet{width:100%;background:#1c1c1e;border-radius:24px 24px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}
+#pk .pt{text-align:center;font-weight:700;font-size:17px;margin-bottom:8px}
+#pk .whs{position:relative;display:flex;justify-content:center;gap:12px}
+#pk .col{position:relative;flex:1;max-width:150px}
+#pk .wh{height:220px;overflow-y:scroll;scroll-snap-type:y mandatory;padding:88px 0;text-align:center;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  -webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+#pk .wh::-webkit-scrollbar{display:none}
+#pk .wh div{height:44px;line-height:44px;scroll-snap-align:center;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+#pk .u{position:absolute;left:calc(50% + 30px);top:50%;transform:translateY(-50%);font-size:14px;color:#8e8e93;pointer-events:none}
+#pk .band{position:absolute;left:0;right:0;top:88px;height:44px;border-radius:12px;background:rgba(255,255,255,.1);pointer-events:none}
+#pk .pb{display:flex;gap:10px;margin-top:10px}
+#pk .pb button{flex:1;margin-top:0;height:56px;min-height:56px;font-size:18px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -137,6 +152,8 @@ body[data-over="1"] #act{display:none!important}
     <div class="step"><span class="n">4</span><p>Appuie sur <b>Ajouter</b>, en haut à droite. Cage Time apparaît sur ton écran d’accueil et s’ouvre en plein écran.</p></div>
   </section>
 </main>
+
+<div id="pk"></div>
 
 <nav>
   <button data-tab="chrono" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9M9.5 2.5h5M18.5 6l1.5-1.5"/></svg>Chrono</button>
@@ -252,6 +269,7 @@ function renderSetup(){
     if(m==='emom')h+='<p class="hint">Un bip retentit au début de chaque minute.</p>';
     if(m==='amrap')h+='<p class="hint">Compte à rebours global : un gros bouton +1 Tour t’attend pendant l’effort.</p>';
   }
+  if(m!=='free')h+='<p class="hint">Touche une valeur (ex. 03:00) pour la choisir directement avec les molettes.</p>';
   h+='<button class="go" id="go">Démarrer</button><button class="ghost" id="fav">★ Enregistrer en favori</button>';
   if(!('wakeLock' in navigator))h+='<p class="hint">Ton iOS ne peut pas garder l’écran allumé automatiquement. Désactive le verrouillage auto dans Réglages › Affichage et luminosité › Verrouillage auto.</p>';
   $('#setup').innerHTML=h;
@@ -274,8 +292,9 @@ document.addEventListener('pointerdown',e=>{
 });
 ['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>document.addEventListener(ev,stopRep));
 $('#setup').addEventListener('click',e=>{
-  const m=e.target.closest('[data-m]'),t=e.target.closest('[data-t]');
-  if(m){S.mode=m.dataset.m;save();document.body.dataset.mode=S.mode;renderSetup()}
+  const m=e.target.closest('[data-m]'),t=e.target.closest('[data-t]'),vv=e.target.closest('[data-v]');
+  if(vv)openPk(vv.dataset.v);
+  else if(m){S.mode=m.dataset.m;save();document.body.dataset.mode=S.mode;renderSetup()}
   else if(t){const c=cfg(),k=t.dataset.t;c[k]=!c[k];if(k==='custom'&&c[k])fit(c);save();renderSetup()}
   else if(e.target.closest('#go'))start();
   else if(e.target.closest('#fav'))addFav();
@@ -356,8 +375,9 @@ function finish(){
   document.body.dataset.over=1;
   bell(3);
   const T=$('#time');
-  $('#ph').textContent='Terminé !';
-  T.textContent=S.mode==='amrap'?cnt+(cnt>1?' tours':' tour'):'Bravo';
+  const am=S.mode==='amrap';
+  $('#ph').textContent=am?'Terminé':'';
+  T.textContent=am?cnt+(cnt>1?' tours':' tour'):'Terminé';
   T.classList.toggle('sm',T.textContent.length>5);
   $('#fill').style.width='100%';$('#nxt').textContent='';$('#tot').textContent='';
   uiPlay();paint();
@@ -417,6 +437,34 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&run){wake(true);tick()}
 });
 document.addEventListener('gesturestart',e=>e.preventDefault()); // pas de zoom au pincement
+
+/* ---------- Sélecteur à molettes (touche un chiffre pour le régler précisément) ---------- */
+function openPk(k){
+  const f=field(k),v=getv(k),t=f[5];
+  const rng=(a,b,st)=>{const r=[];for(let i=a;i<=b;i+=st)r.push(i);return r};
+  const cols=t==='t'
+    ?[{v:rng(0,Math.floor(f[3]/60),1),i:Math.floor(v/60),u:'min'},{v:rng(0,59,1),i:v%60,u:'s'}]
+    :[{v:rng(f[2],f[3],f[4]),i:Math.max(0,Math.round((v-f[2])/f[4])),u:''}];
+  const lab=x=>t==='t'?pad(x):t==='w'?fmtv(x,'w'):x;
+  const title=k.startsWith('cd:')?'Round '+(+k.slice(3)+1):f[1];
+  const pk=$('#pk');
+  pk.innerHTML=`<div class="sheet"><div class="pt">${title}</div><div class="whs">${cols.map(c=>`<div class="col"><div class="wh">${c.v.map(x=>`<div>${lab(x)}</div>`).join('')}</div>${c.u?`<span class="u">${c.u}</span>`:''}</div>`).join('')}<div class="band"></div></div><div class="pb"><button class="ghost" id="pc">Annuler</button><button class="go" id="po">OK</button></div></div>`;
+  pk.classList.add('on');
+  const whs=$$('#pk .wh');
+  whs.forEach((w,i)=>{w.scrollTop=cols[i].i*44});
+  const close=()=>{pk.classList.remove('on');pk.innerHTML=''};
+  pk.onclick=e=>{if(e.target===pk)close()};
+  $('#pc').onclick=close;
+  $('#po').onclick=()=>{
+    const ix=whs.map((w,i)=>Math.min(cols[i].v.length-1,Math.max(0,Math.round(w.scrollTop/44))));
+    let nv=t==='t'?cols[0].v[ix[0]]*60+cols[1].v[ix[1]]:cols[0].v[ix[0]];
+    nv=Math.min(f[3],Math.max(f[2],nv));
+    const c=cfg();setv(k,nv);
+    if(k==='rounds'&&c.custom){fit(c);renderSetup()}
+    else{const e=$(`[data-v="${k}"]`);if(e)e.textContent=fmtv(nv,t)}
+    save();close();
+  };
+}
 
 /* ---------- Préréglages & favoris ---------- */
 function desc(p){
