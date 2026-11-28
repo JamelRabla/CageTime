@@ -8,10 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Ring Timer">
+<meta name="apple-mobile-web-app-title" content="Cage Time">
 <meta name="theme-color" content="#000000">
 <meta name="format-detection" content="telephone=no">
-<title>Ring Timer</title>
+<title>Cage Time</title>
 <!-- Icône + manifest générés en data URI par le script (voir bas de page) -->
 <link rel="apple-touch-icon" id="ati" href="">
 <style>
@@ -133,7 +133,7 @@ body[data-over="1"] #act{display:none!important}
     <div class="step"><span class="n">3</span>
       <p>Fais défiler vers le bas et appuie sur <b>Sur l’écran d’accueil</b>.
       <em><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" style="width:34px;height:34px;display:block;margin-top:8px"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg></em></p></div>
-    <div class="step"><span class="n">4</span><p>Appuie sur <b>Ajouter</b>, en haut à droite. Ring Timer apparaît sur ton écran d’accueil et s’ouvre en plein écran.</p></div>
+    <div class="step"><span class="n">4</span><p>Appuie sur <b>Ajouter</b>, en haut à droite. Cage Time apparaît sur ton écran d’accueil et s’ouvre en plein écran.</p></div>
   </section>
 </main>
 
@@ -477,7 +477,7 @@ else ib.textContent='Pas encore installée. Suis les 4 étapes ci-dessous pour l
     x.beginPath();x.moveTo(90,102);x.lineTo(90,68);x.stroke();
     const u=c.toDataURL('image/png');
     $('#ati').href=u;
-    const mf={name:'Ring Timer',short_name:'Ring Timer',display:'standalone',background_color:'#000000',theme_color:'#000000',icons:[{src:u,sizes:'180x180',type:'image/png'}]};
+    const mf={name:'Cage Time',short_name:'Cage Time',display:'standalone',background_color:'#000000',theme_color:'#000000',icons:[{src:u,sizes:'180x180',type:'image/png'}]};
     const l=document.createElement('link');l.rel='manifest';
     l.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(mf));
     document.head.appendChild(l);
