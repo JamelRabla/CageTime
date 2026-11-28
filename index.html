@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- viewport-fit=cover : l'app occupe tout l'écran (encoche / Dynamic Island / barre du bas) -->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<!-- Réglages PWA iOS -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ring Timer">
+<meta name="theme-color" content="#000000">
+<meta name="format-detection" content="telephone=no">
+<title>Ring Timer</title>
+<!-- Icône + manifest générés en data URI par le script (voir bas de page) -->
+<link rel="apple-touch-icon" id="ati" href="">
+<style>
+:root{--bg:#000;--fg:#fff;--card:#121214;--ac:#ff3b30;--tab:62px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--fg);
+  font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+button{font-family:inherit;color:inherit;cursor:pointer}
+body{transition:background .25s}
+/* Couleur plein écran selon la phase */
+body[data-phase=prep]{--bg:#ffb000;--fg:#000}
+body[data-phase=work]{--bg:#19e65a;--fg:#000}
+body[data-phase=work][data-mode=rounds]{--bg:#ff2d2d;--fg:#fff}
+body[data-phase=rest]{--bg:#2f80ff;--fg:#fff}
+body[data-phase=end]{--bg:#f2f2f7;--fg:#000}
+main{position:absolute;left:0;right:0;top:env(safe-area-inset-top);bottom:calc(var(--tab) + env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.view{display:none;min-height:100%;padding:14px 16px 24px}
+.view.on{display:block}
+#v-chrono.on{display:flex;flex-direction:column}
+#setup{flex:1}
+/* Barre d'onglets façon iOS */
+nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tab) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+  display:flex;background:rgba(20,20,22,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid #2c2c2e;color:#fff}
+nav button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:#8e8e93;min-height:48px}
+nav button.on{color:#fff}
+nav svg{width:26px;height:26px}
+/* Réglages */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:48px;padding:0 18px;border-radius:999px;border:1px solid #3a3a3c;background:none;font-size:16px;font-weight:700}
+.chip.on{background:#fff;color:#000;border-color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--card);border-radius:16px;padding:8px 10px 8px 16px;margin-bottom:8px;min-height:64px;font-size:17px;font-weight:600;width:100%;border:0;text-align:left;color:#fff}
+.sub{margin:0 0 8px 12px;border-left:3px solid #3a3a3c;padding-left:10px}
+.sub .row{min-height:56px;font-size:15px}
+.st{display:flex;align-items:center;gap:6px;flex:none}
+.st button{width:52px;height:48px;border-radius:12px;border:0;background:#2c2c2e;font-size:26px;line-height:1}
+.st b{min-width:86px;text-align:center;font-variant-numeric:tabular-nums;font-size:22px}
+.sw{flex:none;width:58px;height:34px;border-radius:17px;border:0;background:#3a3a3c;position:relative;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:#30d158}.sw.on::after{left:27px}
+.go{width:100%;height:68px;border-radius:20px;border:0;background:var(--ac);color:#fff;font-size:23px;font-weight:800;margin-top:10px}
+.ghost{width:100%;min-height:52px;border-radius:16px;border:1px solid #3a3a3c;background:none;font-size:16px;font-weight:600;margin-top:10px}
+.hint{color:#8e8e93;font-size:14px;line-height:1.4;margin:8px 2px}
+h2{margin:6px 2px 12px;font-size:28px;letter-spacing:-.02em}
+h3{margin:18px 2px 8px;font-size:15px;color:#8e8e93;font-weight:600}
+.row small{display:block;color:#8e8e93;font-weight:500;font-size:13px;margin-top:2px}
+.del{width:48px;height:48px;border-radius:12px;border:0;background:#2c2c2e;font-size:18px;flex:none}
+/* Écran chrono en cours */
+#run{display:none;flex:1;flex-direction:column;gap:10px;min-height:0}
+body[data-run="1"] #run{display:flex}
+body[data-run="1"] #setup{display:none}
+.top{display:flex;justify-content:space-between;font-size:17px;font-weight:700;opacity:.8}
+#ph{font-size:clamp(30px,9.5vw,46px);font-weight:800;text-align:center;letter-spacing:-.02em}
+#time{flex:1;display:flex;align-items:center;justify-content:center;font-size:min(27vw,22vh);font-weight:800;line-height:1;
+  font-variant-numeric:tabular-nums;letter-spacing:-.045em;text-align:center}
+#time.sm{font-size:min(17vw,14vh)}
+.bar{height:12px;border-radius:6px;background:rgba(128,128,128,.3);overflow:hidden}
+#fill{height:100%;width:0;background:var(--fg);border-radius:6px}
+#nxt{text-align:center;font-size:16px;font-weight:600;opacity:.8;min-height:20px}
+#act{display:none;height:96px;border-radius:24px;border:0;background:var(--fg);color:var(--bg);font-size:26px;font-weight:800;align-items:center;justify-content:center;gap:16px}
+#act .big{font-size:48px;font-variant-numeric:tabular-nums}
+#laps{max-height:18vh;overflow-y:auto;font-variant-numeric:tabular-nums;font-size:16px;font-weight:600}
+#laps div{display:flex;justify-content:space-between;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.35)}
+.ctl{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr 1fr;gap:8px}
+.ctl button{height:64px;border-radius:20px;border:0;background:rgba(128,128,128,.25);display:grid;place-items:center;position:relative;overflow:hidden}
+.ctl button svg{width:28px;height:28px;fill:currentColor}
+.ctl .main{background:var(--fg);color:var(--bg)}
+#rst::after{content:"";position:absolute;inset:0;background:currentColor;opacity:.3;transform:scaleY(0);transform-origin:bottom}
+#rst.hold::after{transform:scaleY(1);transition:transform .8s linear}
+.tiny{text-align:center;font-size:12px;opacity:.7}
+body[data-over="1"] .ctl .hid{visibility:hidden}
+body[data-over="1"] #act{display:none!important}
+/* Installation */
+.ban{padding:16px;border-radius:16px;background:#1c1c1e;margin-bottom:14px;font-weight:600;line-height:1.4}
+.ban.ok{background:#0f3d1e;color:#7dffa6}
+.step{display:flex;gap:14px;background:var(--card);border-radius:16px;padding:16px;margin-bottom:10px;align-items:flex-start;line-height:1.4}
+.step .n{flex:none;width:30px;height:30px;border-radius:50%;background:#fff;color:#000;font-weight:800;display:grid;place-items:center}
+.step svg{flex:none;width:30px;height:30px}
+.step p{margin:0;font-size:16px}
+.step em{color:#8e8e93;font-style:normal;font-size:14px;display:block;margin-top:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-mode="rounds">
+<main>
+  <!-- ======== ONGLET CHRONO ======== -->
+  <section class="view on" id="v-chrono">
+    <div id="setup"></div>
+    <div id="run">
+      <div class="top"><span id="mn"></span><span id="tot"></span></div>
+      <div id="ph"></div>
+      <div id="time">00:00</div>
+      <div class="bar"><div id="fill"></div></div>
+      <div id="nxt"></div>
+      <button id="act"></button>
+      <div id="laps"></div>
+      <div class="ctl">
+        <button id="mu" aria-label="Son"></button>
+        <button id="pv" class="hid" aria-label="Précédent"></button>
+        <button id="play" class="main" aria-label="Pause / Lecture"></button>
+        <button id="nx" class="hid" aria-label="Suivant"></button>
+        <button id="rst" class="hid" aria-label="Reset (appui long)"></button>
+      </div>
+      <div class="tiny">Maintiens le bouton ↺ pour tout arrêter</div>
+    </div>
+  </section>
+
+  <!-- ======== ONGLET PRÉRÉGLAGES ======== -->
+  <section class="view" id="v-pre"></section>
+
+  <!-- ======== ONGLET INSTALLER ======== -->
+  <section class="view" id="v-ins">
+    <h2>Installer l’app</h2>
+    <div class="ban" id="inst"></div>
+    <div class="step"><span class="n">1</span><p>Ouvre ce site dans <b>Safari</b>.<em>Chrome, Instagram, Facebook… ne permettent pas l’installation sur iPhone.</em></p></div>
+    <div class="step"><span class="n">2</span>
+      <p>Appuie sur <b>Partager</b>, le carré avec la flèche vers le haut, dans la barre du bas de Safari.
+      <em><svg viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:34px;height:34px;display:block;margin-top:8px"><path d="M12 15V3"/><path d="M8.5 6.5 12 3l3.5 3.5"/><path d="M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg></em></p></div>
+    <div class="step"><span class="n">3</span>
+      <p>Fais défiler vers le bas et appuie sur <b>Sur l’écran d’accueil</b>.
+      <em><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" style="width:34px;height:34px;display:block;margin-top:8px"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg></em></p></div>
+    <div class="step"><span class="n">4</span><p>Appuie sur <b>Ajouter</b>, en haut à droite. Ring Timer apparaît sur ton écran d’accueil et s’ouvre en plein écran.</p></div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="chrono" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9M9.5 2.5h5M18.5 6l1.5-1.5"/></svg>Chrono</button>
+  <button data-tab="pre"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z"/></svg>Préréglages</button>
+  <button data-tab="ins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Installer l’app</button>
+</nav>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const cl=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- Données & stockage ---------- */
+const MODES={rounds:'Rounds',tabata:'Tabata / HIIT',emom:'EMOM',amrap:'AMRAP',free:'Chrono libre'};
+const DEF={
+  rounds:{rounds:3,work:180,rest:60,prep:10,warn:10,mid:false,custom:false,cd:[]},
+  tabata:{rounds:8,work:20,rest:10,prep:10},
+  emom:{min:10,prep:10},
+  amrap:{total:720,prep:10},
+  free:{}
+};
+/* Champs : [clé, libellé, min, max, pas, type] (t = durée mm:ss, n = nombre, w = alerte) */
+const F={
+  rounds:[['rounds','Rounds',1,99,1,'n'],['work','Durée du round',10,1800,15,'t'],['rest','Repos',0,600,5,'t'],['prep','Préparation',0,60,5,'t'],['warn','Claquoir avant la fin',0,60,10,'w']],
+  tabata:[['rounds','Cycles',1,99,1,'n'],['work','Travail',5,600,5,'t'],['rest','Repos',0,600,5,'t'],['prep','Préparation',0,60,5,'t']],
+  emom:[['min','Durée (minutes)',1,120,1,'n'],['prep','Préparation',0,60,5,'t']],
+  amrap:[['total','Durée totale',60,3600,30,'t'],['prep','Préparation',0,60,5,'t']]
+};
+const BUILT=[
+  {n:'3x3',m:'rounds',c:{rounds:3,work:180,rest:60,prep:10,warn:10}},
+  {n:'Tabata',m:'tabata',c:{rounds:8,work:20,rest:10,prep:10}},
+  {n:'HIIT 40/20',m:'tabata',c:{rounds:10,work:40,rest:20,prep:10}},
+  {n:'EMOM 20',m:'emom',c:{min:20,prep:15}},
+  {n:'AMRAP 15',m:'amrap',c:{total:900,prep:10}}
+];
+function load(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+let S=load('ct.s')||{}, FAV=load('ct.f')||[];
+if(!MODES[S.mode])S.mode='rounds';
+S.cfg=S.cfg||{};
+for(const m in DEF)S.cfg[m]={...cl(DEF[m]),...S.cfg[m]};
+function save(){try{localStorage.setItem('ct.s',JSON.stringify(S));localStorage.setItem('ct.f',JSON.stringify(FAV))}catch(e){}}
+
+const pad=n=>String(n).padStart(2,'0');
+function fmt(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':'+pad(m):pad(m))+':'+pad(s%60)}
+const fmtv=(v,t)=>t==='t'?fmt(v):t==='w'?(v?v+' s':'Désactivé'):v;
+const ICON={
+  play:'<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  pause:'<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>',
+  prev:'<svg viewBox="0 0 24 24"><path d="M6 5h2.2v14H6zM19 5v14L9.5 12z"/></svg>',
+  next:'<svg viewBox="0 0 24 24"><path d="M15.8 5H18v14h-2.2zM5 5l9.5 7L5 19z"/></svg>',
+  rst:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 3.5v5h5"/></svg>',
+  on:'<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12.5 19V5L7.5 9.5zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill-rule="evenodd" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>',
+  off:'<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12.5 19V5L7.5 9.5z"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+};
+$('#pv').innerHTML=ICON.prev;$('#nx').innerHTML=ICON.next;$('#rst').innerHTML=ICON.rst;
+
+/* ---------- Audio : Web Audio API (aucun fichier externe) ---------- */
+let AC=null,muted=false;
+function unlock(){ // à appeler dans un geste utilisateur (clic sur Démarrer)
+  if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C()}
+  if(!AC)return;
+  if(AC.state!=='running')AC.resume();
+  const o=AC.createOscillator(),g=AC.createGain();g.gain.value=0;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.02);
+}
+function tone(f,t,d,type,v){
+  if(muted||!AC)return;
+  const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+t;
+  o.type=type||'sine';o.frequency.value=f;
+  g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v||.4,s+.006);g.gain.exponentialRampToValueAtTime(.001,s+d);
+  o.connect(g);g.connect(AC.destination);o.start(s);o.stop(s+d+.05);
+}
+function bell(n){ // cloche : partiels inharmoniques à décroissance lente
+  for(let i=0;i<(n||1);i++)[[660,.5,2.4],[1650,.3,1.6],[2770,.18,1.1],[990,.25,2]].forEach(p=>tone(p[0],i*.95,p[2],'sine',p[1]))
+}
+const beep=()=>tone(1000,0,.14,'sine',.45);
+const goBeep=()=>tone(1500,0,.6,'sine',.5);
+const clack=()=>{for(let i=0;i<3;i++){tone(2200,i*.28,.05,'square',.25);tone(1700,i*.28+.1,.05,'square',.25)}};
+const half=()=>{tone(700,0,.15,'sine',.4);tone(700,.22,.15,'sine',.4)};
+function setMute(){$('#mu').innerHTML=muted?ICON.off:ICON.on}
+setMute();
+
+/* ---------- Écran toujours allumé ---------- */
+let wl=null;
+async function wake(on){
+  try{
+    if(on&&'wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}
+    else if(!on&&wl){await wl.release();wl=null}
+  }catch(e){wl=null}
+}
+
+/* ---------- Réglages (rendu) ---------- */
+const cfg=()=>S.cfg[S.mode];
+const field=k=>k.startsWith('cd:')?[k,'',10,1800,15,'t']:F[S.mode].find(f=>f[0]===k);
+const getv=k=>k.startsWith('cd:')?cfg().cd[+k.slice(3)]:cfg()[k];
+const setv=(k,v)=>{if(k.startsWith('cd:'))cfg().cd[+k.slice(3)]=v;else cfg()[k]=v};
+function fit(c){while(c.cd.length<c.rounds)c.cd.push(c.work);c.cd.length=c.rounds}
+const row=(f,v)=>`<div class="row"><span>${f[1]}</span><div class="st"><button data-k="${f[0]}" data-d="-1" aria-label="Moins">−</button><b data-v="${f[0]}">${fmtv(v,f[5])}</b><button data-k="${f[0]}" data-d="1" aria-label="Plus">+</button></div></div>`;
+const tog=(k,l,v)=>`<div class="row"><span>${l}</span><button class="sw${v?' on':''}" data-t="${k}" aria-label="${l}"></button></div>`;
+
+function renderSetup(){
+  const m=S.mode,c=cfg();
+  let h='<div class="chips">'+Object.entries(MODES).map(([k,v])=>`<button class="chip${k===m?' on':''}" data-m="${k}">${v}</button>`).join('')+'</div>';
+  if(m==='free')h+='<p class="hint">Chronomètre classique avec tours. Appuie sur Démarrer, puis sur Tour à chaque passage.</p>';
+  else{
+    let fs=F[m];
+    if(m==='rounds'&&c.custom)fs=fs.filter(f=>f[0]!=='work');
+    h+=fs.map(f=>row(f,c[f[0]])).join('');
+    if(m==='rounds'){
+      h+=tog('mid','Signal à mi-round',c.mid)+tog('custom','Rounds personnalisés',c.custom);
+      if(c.custom){fit(c);h+='<div class="sub">'+c.cd.map((d,i)=>row(['cd:'+i,'Round '+(i+1),10,1800,15,'t'],d)).join('')+'</div>'}
+    }
+    if(m==='emom')h+='<p class="hint">Un bip retentit au début de chaque minute.</p>';
+    if(m==='amrap')h+='<p class="hint">Compte à rebours global : un gros bouton +1 Tour t’attend pendant l’effort.</p>';
+  }
+  h+='<button class="go" id="go">Démarrer</button><button class="ghost" id="fav">★ Enregistrer en favori</button>';
+  if(!('wakeLock' in navigator))h+='<p class="hint">Ton iOS ne peut pas garder l’écran allumé automatiquement. Désactive le verrouillage auto dans Réglages › Affichage et luminosité › Verrouillage auto.</p>';
+  $('#setup').innerHTML=h;
+}
+function bump(k,d){
+  const c=cfg(),f=field(k);
+  const v=Math.min(f[3],Math.max(f[2],getv(k)+d*f[4]));
+  setv(k,v);
+  if(k==='rounds'&&c.custom){fit(c);renderSetup()}
+  else{const e=$(`[data-v="${k}"]`);if(e)e.textContent=fmtv(v,f[5])}
+  save();
+}
+/* Appui long sur +/- = répétition rapide */
+let hold,rep;
+const stopRep=()=>{clearTimeout(hold);clearInterval(rep)};
+document.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('[data-k]');if(!b)return;
+  const k=b.dataset.k,d=+b.dataset.d;bump(k,d);stopRep();
+  hold=setTimeout(()=>{rep=setInterval(()=>bump(k,d),90)},450);
+});
+['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>document.addEventListener(ev,stopRep));
+$('#setup').addEventListener('click',e=>{
+  const m=e.target.closest('[data-m]'),t=e.target.closest('[data-t]');
+  if(m){S.mode=m.dataset.m;save();document.body.dataset.mode=S.mode;renderSetup()}
+  else if(t){const c=cfg(),k=t.dataset.t;c[k]=!c[k];if(k==='custom'&&c[k])fit(c);save();renderSetup()}
+  else if(e.target.closest('#go'))start();
+  else if(e.target.closest('#fav'))addFav();
+});
+
+/* ---------- Moteur du chrono (basé sur Date.now(), pas de dérive) ---------- */
+let seq=[],idx=0,t0=0,tp=0,run=false,over=false,tm=null,fl={},laps=[],cnt=0,lapPrev=0;
+function build(){
+  const m=S.mode,c=cfg(),q=[];
+  const prep=()=>{if(c.prep>0)q.push({p:'prep',d:c.prep,l:'Préparation'})};
+  if(m==='rounds'||m==='tabata'){
+    if(m==='rounds')fit(c);
+    prep();
+    for(let i=0;i<c.rounds;i++){
+      q.push({p:'work',d:m==='rounds'&&c.custom?c.cd[i]:c.work,l:m==='rounds'?`Round ${i+1} / ${c.rounds}`:`Travail ${i+1} / ${c.rounds}`});
+      if(c.rest>0&&i<c.rounds-1)q.push({p:'rest',d:c.rest,l:'Repos'});
+    }
+  }else if(m==='emom'){prep();for(let i=0;i<c.min;i++)q.push({p:'work',d:60,l:`Minute ${i+1} / ${c.min}`})}
+  else if(m==='amrap'){prep();q.push({p:'work',d:c.total,l:'AMRAP'})}
+  else q.push({p:'work',d:Infinity,l:'Chrono libre'});
+  return q;
+}
+function cue(s){
+  if(S.mode==='free')return;
+  if(s.p==='work')bell();
+  else if(s.p==='rest'){tone(520,0,.5,'sine',.4);tone(390,.15,.7,'sine',.4)}
+}
+function start(){
+  unlock();
+  seq=build();idx=0;laps=[];cnt=0;lapPrev=0;over=false;run=true;fl={};
+  t0=Date.now();
+  const b=document.body.dataset;b.run=1;delete b.over;
+  $('#mn').textContent=MODES[S.mode];
+  const a=$('#act'),isA=S.mode==='amrap',isF=S.mode==='free';
+  a.style.display=isA||isF?'flex':'none';
+  $('#laps').innerHTML='';
+  $$('#pv,#nx').forEach(x=>x.style.visibility=isF?'hidden':'');
+  actLabel();
+  cue(seq[0]);
+  wake(true);
+  clearInterval(tm);tm=setInterval(tick,100);
+  uiPlay();paint();tick();
+}
+function tick(){if(run)step(Date.now())}
+function step(now){
+  let ch=false;
+  while(seq[idx].d!==Infinity&&(now-t0)/1000>=seq[idx].d){
+    const nx=t0+seq[idx].d*1000;
+    if(idx+1>=seq.length){finish();return}
+    idx++;t0=nx;fl={};ch=true; // rattrapage si l'app revient d'arrière-plan
+  }
+  if(ch){cue(seq[idx]);paint()}
+  const s=seq[idx],c=cfg();
+  if(s.d!==Infinity){
+    const rem=s.d-(now-t0)/1000,rc=Math.ceil(rem);
+    if(s.d>4&&rc>=1&&rc<=3&&!fl[rc]){fl[rc]=1;beep()}
+    if(S.mode==='rounds'&&s.p==='work'&&c.warn&&s.d>c.warn&&rem<=c.warn&&!fl.w){fl.w=1;clack()}
+    if(S.mode==='rounds'&&c.mid&&s.p==='work'&&s.d>=20&&rem<=s.d/2&&!fl.h){fl.h=1;half()}
+  }
+  draw(now);
+}
+function draw(now){
+  const s=seq[idx],free=s.d===Infinity,el=(now-t0)/1000,rem=s.d-el;
+  const T=$('#time');
+  T.textContent=fmt(free?Math.floor(el):Math.ceil(rem-1e-6));
+  T.classList.toggle('sm',T.textContent.length>5);
+  $('#ph').textContent=s.l;
+  $('#fill').style.width=free?'0%':Math.min(100,el/s.d*100)+'%';
+  if(!free){
+    const tot=seq.slice(idx+1).reduce((a,x)=>a+x.d,0)+Math.max(0,rem);
+    $('#tot').textContent='Reste '+fmt(tot);
+    const n=seq[idx+1];
+    $('#nxt').textContent=n?`Ensuite : ${n.l} (${fmt(n.d)})`:'Dernière phase';
+  }else{$('#tot').textContent='';$('#nxt').textContent=''}
+}
+function finish(){
+  run=false;over=true;clearInterval(tm);wake(false);
+  document.body.dataset.over=1;
+  bell(3);
+  const T=$('#time');
+  $('#ph').textContent='Terminé !';
+  T.textContent=S.mode==='amrap'?cnt+(cnt>1?' tours':' tour'):'Bravo';
+  T.classList.toggle('sm',T.textContent.length>5);
+  $('#fill').style.width='100%';$('#nxt').textContent='';$('#tot').textContent='';
+  uiPlay();paint();
+}
+function go(i,now){idx=i;t0=now;fl={};if(run)cue(seq[idx]);paint();draw(now)}
+function nextSeg(){
+  if(over||S.mode==='free')return;
+  const now=run?Date.now():tp;
+  if(idx+1>=seq.length)finish();else go(idx+1,now);
+}
+function prevSeg(){
+  if(over||S.mode==='free')return;
+  const now=run?Date.now():tp;
+  go((now-t0>3000||idx===0)?idx:idx-1,now);
+}
+function toggle(){
+  if(over){reset();return}
+  if(run){run=false;tp=Date.now();clearInterval(tm);wake(false)}
+  else{t0+=Date.now()-tp;run=true;clearInterval(tm);tm=setInterval(tick,100);wake(true);unlock()}
+  uiPlay();
+}
+function reset(){
+  clearInterval(tm);run=false;over=false;wake(false);
+  const b=document.body.dataset;delete b.run;delete b.over;
+  paint();
+}
+function uiPlay(){$('#play').innerHTML=over?ICON.x:run?ICON.pause:ICON.play}
+/* Couleur plein écran : seulement sur l'onglet Chrono */
+function paint(){
+  const b=document.body;
+  b.dataset.mode=S.mode;
+  b.dataset.phase=(run||over)&&view==='chrono'?(over?'end':seq[idx].p):'';
+}
+/* AMRAP (+1 Tour) et Chrono libre (Tour) */
+function actLabel(){
+  const a=$('#act');
+  a.innerHTML=S.mode==='amrap'?`<span class="big">${cnt}</span><span>+1 Tour</span>`:'<span>Tour</span>';
+}
+$('#act').addEventListener('click',()=>{
+  if(!run&&!over)return;
+  if(S.mode==='amrap'){if(run&&seq[idx].p==='work'){cnt++;actLabel();tone(1200,0,.08,'sine',.4)}}
+  else if(run){
+    const el=(Date.now()-t0)/1000;
+    laps.unshift({n:laps.length+1,s:el-lapPrev,t:el});lapPrev=el;
+    $('#laps').innerHTML=laps.map(l=>`<div><span>Tour ${l.n}</span><span>${fmt(l.s)}</span><span>${fmt(l.t)}</span></div>`).join('');
+  }
+});
+$('#play').addEventListener('click',toggle);
+$('#nx').addEventListener('click',nextSeg);
+$('#pv').addEventListener('click',prevSeg);
+$('#mu').addEventListener('click',()=>{muted=!muted;setMute()});
+/* Reset : appui long (0,8 s) pour éviter les erreurs */
+const rs=$('#rst');let rt;
+rs.addEventListener('pointerdown',()=>{rs.classList.add('hold');rt=setTimeout(()=>{rs.classList.remove('hold');reset()},800)});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>rs.addEventListener(ev,()=>{clearTimeout(rt);rs.classList.remove('hold')}));
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&run){wake(true);tick()}
+});
+document.addEventListener('gesturestart',e=>e.preventDefault()); // pas de zoom au pincement
+
+/* ---------- Préréglages & favoris ---------- */
+function desc(p){
+  const c=p.c;
+  if(p.m==='rounds')return c.custom?`${c.rounds} rounds personnalisés, repos ${fmt(c.rest)}`:`${c.rounds} rounds de ${fmt(c.work)}, repos ${fmt(c.rest)}`;
+  if(p.m==='tabata')return `${c.rounds} cycles, ${c.work} s de travail / ${c.rest} s de repos`;
+  if(p.m==='emom')return `${c.min} minutes`;
+  if(p.m==='amrap')return `${fmt(c.total)} au total`;
+  return 'Chrono classique';
+}
+function renderPre(){
+  const item=(p,i,isFav)=>`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="row" style="margin:0" data-p="${isFav?'f':'b'}${i}"><span>${p.n}<small>${MODES[p.m]} : ${desc(p)}</small></span></button>${isFav?`<button class="del" data-del="${i}" aria-label="Supprimer">✕</button>`:''}</div>`;
+  $('#v-pre').innerHTML='<h2>Préréglages</h2>'
+    +(FAV.length?'<h3>Mes favoris</h3>'+FAV.map((p,i)=>item(p,i,true)).join(''):'<p class="hint">Aucun favori pour l’instant. Règle un chrono, puis touche « Enregistrer en favori ».</p>')
+    +'<h3>Classiques</h3>'+BUILT.map((p,i)=>item(p,i,false)).join('');
+}
+function addFav(){
+  const n=prompt('Nom du favori ?',MODES[S.mode]);
+  if(!n)return;
+  FAV.push({n:n.trim().slice(0,40),m:S.mode,c:cl(cfg())});
+  save();renderPre();
+}
+$('#v-pre').addEventListener('click',e=>{
+  const d=e.target.closest('[data-del]'),p=e.target.closest('[data-p]');
+  if(d){if(confirm('Supprimer ce favori ?')){FAV.splice(+d.dataset.del,1);save();renderPre()}}
+  else if(p){
+    const src=p.dataset.p[0]==='f'?FAV:BUILT,it=src[+p.dataset.p.slice(1)];
+    if(run||over)reset();
+    S.mode=it.m;S.cfg[it.m]={...cl(DEF[it.m]),...cl(it.c)};
+    save();renderSetup();showTab('chrono');
+  }
+});
+
+/* ---------- Navigation ---------- */
+let view='chrono';
+function showTab(t){
+  view=t;
+  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
+  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  paint();
+}
+$$('nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+
+/* ---------- Détection du mode installé ---------- */
+const standalone=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+const ib=$('#inst');
+if(standalone){ib.classList.add('ok');ib.textContent='Application installée avec succès !'}
+else ib.textContent='Pas encore installée. Suis les 4 étapes ci-dessous pour l’ajouter à ton écran d’accueil.';
+
+/* ---------- Icône & manifest en data URI ---------- */
+(function(){
+  try{
+    const c=document.createElement('canvas');c.width=c.height=180;
+    const x=c.getContext('2d');
+    x.fillStyle='#000';x.fillRect(0,0,180,180);
+    x.strokeStyle='#ff2d2d';x.fillStyle='#ff2d2d';x.lineWidth=12;x.lineCap='round';
+    x.beginPath();x.arc(90,102,56,0,7);x.stroke();
+    x.fillRect(74,22,32,12);
+    x.beginPath();x.moveTo(90,102);x.lineTo(90,68);x.stroke();
+    const u=c.toDataURL('image/png');
+    $('#ati').href=u;
+    const mf={name:'Ring Timer',short_name:'Ring Timer',display:'standalone',background_color:'#000000',theme_color:'#000000',icons:[{src:u,sizes:'180x180',type:'image/png'}]};
+    const l=document.createElement('link');l.rel='manifest';
+    l.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(mf));
+    document.head.appendChild(l);
+  }catch(e){}
+})();
+
+renderSetup();renderPre();uiPlay();paint();
+</script>
+</body>
+</html>
